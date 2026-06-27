@@ -340,93 +340,170 @@ def _cmd_install(args):
         print("Dry run complete. No changes were made.")
 
 
-def _install_skill():
-    """Install Agent Reach as an agent skill (OpenClaw / Claude Code / .agents)."""
-    import os
+def _is_english_locale(value: str) -> bool:
+    normalized = value.strip().lower()
+    return normalized.startswith("en") or normalized.startswith("english")
+
+
+def _skill_resource_name() -> str:
+    locale_candidates = (
+        os.environ.get("AGENT_REACH_LANG", ""),
+        os.environ.get("LC_ALL", ""),
+        os.environ.get("LC_MESSAGES", ""),
+        os.environ.get("LANG", ""),
+    )
+    if any(_is_english_locale(candidate) for candidate in locale_candidates):
+        return "SKILL_en.md"
+    return "SKILL.md"
+
+
+def _read_skill_markdown(skill_pkg):
+    resource_name = _skill_resource_name()
+    try:
+        return skill_pkg.joinpath(resource_name).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return skill_pkg.joinpath("SKILL.md").read_text(encoding="utf-8")
+
+
+def _comma_list_env(name: str) -> list[str]:
+    """Parse comma-separated environment variables used for extra skill targets."""
+    raw = os.environ.get(name, "")
+    return [item.strip() for item in raw.split(",") if item.strip()]
+
+
+def _hermes_home() -> str:
+    """Return the active Hermes home, honoring HERMES_HOME like Hermes itself."""
+    return os.path.expanduser(os.environ.get("HERMES_HOME", "~/.hermes"))
+
+
+def _skill_install_targets() -> list[tuple[str, str, bool]]:
+    """Return (platform_name, skills_parent_dir, create_parent) install targets.
+
+    Hermes support is intentionally profile-aware: default Hermes uses
+    `$HERMES_HOME/skills`, while named Hermes profiles live under
+    `$HERMES_HOME/profiles/<profile>/skills`. Existing profiles are discovered
+    automatically. To seed a known named profile such as Echo on another box,
+    set `AGENT_REACH_HERMES_PROFILES=echo`; this creates only that profile's
+    `skills/` directory, not a full Hermes profile config.
+    """
+    targets: list[tuple[str, str, bool]] = []
+
+    def add(label: str, skill_parent: str, create_parent: bool = False):
+        expanded = os.path.expanduser(skill_parent)
+        if not any(existing == expanded for _, existing, _ in targets):
+            targets.append((label, expanded, create_parent))
+
+    hermes_home = _hermes_home()
+    if os.environ.get("HERMES_HOME") or os.path.isdir(hermes_home):
+        add("Hermes", os.path.join(hermes_home, "skills"), create_parent=True)
+
+        profiles_root = os.path.join(hermes_home, "profiles")
+        if os.path.isdir(profiles_root):
+            for profile in sorted(os.listdir(profiles_root)):
+                profile_root = os.path.join(profiles_root, profile)
+                if os.path.isdir(profile_root):
+                    add(
+                        f"Hermes profile {profile}",
+                        os.path.join(profile_root, "skills"),
+                        create_parent=True,
+                    )
+
+        for profile in _comma_list_env("AGENT_REACH_HERMES_PROFILES"):
+            if profile in {"default", "."}:
+                add("Hermes", os.path.join(hermes_home, "skills"), create_parent=True)
+            else:
+                add(
+                    f"Hermes profile {profile}",
+                    os.path.join(hermes_home, "profiles", profile, "skills"),
+                    create_parent=True,
+                )
+
+    # Explicit escape hatch for lab setups (e.g. Echo on a non-standard home).
+    for extra_dir in _comma_list_env("AGENT_REACH_EXTRA_SKILL_DIRS"):
+        add("custom agent", extra_dir, create_parent=True)
+
+    openclaw_home = os.environ.get("OPENCLAW_HOME")
+    if openclaw_home:
+        add("OpenClaw", os.path.join(openclaw_home, ".openclaw", "skills"))
+
+    add("Generic agent", "~/.agents/skills")
+    add("OpenClaw", "~/.openclaw/skills")
+    add("Claude Code", "~/.claude/skills")
+
+    target_filters = {item.lower() for item in _comma_list_env("AGENT_REACH_SKILL_TARGETS")}
+    if target_filters:
+        def wanted(label: str) -> bool:
+            normalized = label.lower()
+            if "hermes" in target_filters and normalized.startswith("hermes"):
+                return True
+            if "openclaw" in target_filters and normalized == "openclaw":
+                return True
+            if "claude" in target_filters and normalized == "claude code":
+                return True
+            if "generic" in target_filters and normalized == "generic agent":
+                return True
+            if "custom" in target_filters and normalized == "custom agent":
+                return True
+            return normalized in target_filters
+
+        targets = [target for target in targets if wanted(target[0])]
+    return targets
+
+
+def _copy_skill_dir(target: str) -> bool:
+    """Copy entire skill directory (locale-specific SKILL.md + references/)."""
     import shutil
     import importlib.resources
 
-    def _is_english_locale(value: str) -> bool:
-        normalized = value.strip().lower()
-        return normalized.startswith("en") or normalized.startswith("english")
+    try:
+        # Clear existing installation. A symlinked skill dir (dotfiles
+        # setups) breaks shutil.rmtree — unlink the link itself instead.
+        if os.path.islink(target):
+            os.unlink(target)
+        elif os.path.exists(target):
+            shutil.rmtree(target)
+        os.makedirs(target, exist_ok=True)
 
-    def _skill_resource_name() -> str:
-        locale_candidates = (
-            os.environ.get("AGENT_REACH_LANG", ""),
-            os.environ.get("LC_ALL", ""),
-            os.environ.get("LC_MESSAGES", ""),
-            os.environ.get("LANG", ""),
-        )
-        if any(_is_english_locale(candidate) for candidate in locale_candidates):
-            return "SKILL_en.md"
-        return "SKILL.md"
-
-    def _read_skill_markdown(skill_pkg):
-        resource_name = _skill_resource_name()
+        # Get skill directory from package (with fallback for editable installs)
         try:
-            return skill_pkg.joinpath(resource_name).read_text(encoding="utf-8")
-        except FileNotFoundError:
-            return skill_pkg.joinpath("SKILL.md").read_text(encoding="utf-8")
+            skill_pkg = importlib.resources.files("agent_reach").joinpath("skill")
+            skill_md = _read_skill_markdown(skill_pkg)
+        except Exception:
+            from pathlib import Path
+            skill_pkg = Path(__file__).resolve().parent / "skill"
+            skill_md = _read_skill_markdown(skill_pkg)
 
-    def _copy_skill_dir(target: str) -> bool:
-        """Copy entire skill directory (locale-specific SKILL.md + references/)."""
-        try:
-            # Clear existing installation. A symlinked skill dir (dotfiles
-            # setups) breaks shutil.rmtree — unlink the link itself instead.
-            if os.path.islink(target):
-                os.unlink(target)
-            elif os.path.exists(target):
-                shutil.rmtree(target)
-            os.makedirs(target, exist_ok=True)
+        # Copy SKILL.md using the selected locale file
+        with open(os.path.join(target, "SKILL.md"), "w", encoding="utf-8") as f:
+            f.write(skill_md)
 
-            # Get skill directory from package (with fallback for editable installs)
-            try:
-                skill_pkg = importlib.resources.files("agent_reach").joinpath("skill")
-                skill_md = _read_skill_markdown(skill_pkg)
-            except Exception:
-                from pathlib import Path
-                skill_pkg = Path(__file__).resolve().parent / "skill"
-                skill_md = _read_skill_markdown(skill_pkg)
+        # Copy references/ directory
+        refs_pkg = skill_pkg.joinpath("references")
+        refs_target = os.path.join(target, "references")
+        os.makedirs(refs_target, exist_ok=True)
 
-            # Copy SKILL.md using the selected locale file
-            with open(os.path.join(target, "SKILL.md"), "w", encoding="utf-8") as f:
-                f.write(skill_md)
+        for ref_file in refs_pkg.iterdir():
+            name = ref_file.name if hasattr(ref_file, 'name') else str(ref_file).split('/')[-1]
+            if name.endswith(".md"):
+                content = ref_file.read_text(encoding="utf-8") if hasattr(ref_file, 'read_text') else ref_file.read_text()
+                with open(os.path.join(refs_target, name), "w", encoding="utf-8") as f:
+                    f.write(content)
 
-            # Copy references/ directory
-            refs_pkg = skill_pkg.joinpath("references")
-            refs_target = os.path.join(target, "references")
-            os.makedirs(refs_target, exist_ok=True)
+        return True
+    except Exception as e:
+        print(f"  Warning: Could not install skill: {e}")
+        return False
 
-            for ref_file in refs_pkg.iterdir():
-                name = ref_file.name if hasattr(ref_file, 'name') else str(ref_file).split('/')[-1]
-                if name.endswith(".md"):
-                    content = ref_file.read_text(encoding="utf-8") if hasattr(ref_file, 'read_text') else ref_file.read_text()
-                    with open(os.path.join(refs_target, name), "w", encoding="utf-8") as f:
-                        f.write(content)
 
-            return True
-        except Exception as e:
-            print(f"  Warning: Could not install skill: {e}")
-            return False
-
-    # Determine skill install path (priority: .agents > openclaw > claude)
-    skill_dirs = [
-        os.path.expanduser("~/.agents/skills"),      # Generic agents (priority)
-        os.path.expanduser("~/.openclaw/skills"),    # OpenClaw
-        os.path.expanduser("~/.claude/skills"),      # Claude Code (if exists)
-    ]
-
-    # Insert OPENCLAW_HOME path at the beginning if environment variable is set
-    openclaw_home = os.environ.get("OPENCLAW_HOME")
-    if openclaw_home:
-        skill_dirs.insert(0, os.path.join(openclaw_home, ".openclaw", "skills"))
-
+def _install_skill():
+    """Install Agent Reach as an agent skill (Hermes / OpenClaw / Claude Code / .agents)."""
     installed = False
-    for skill_dir in skill_dirs:
+    for platform_name, skill_dir, create_parent in _skill_install_targets():
+        if create_parent:
+            os.makedirs(skill_dir, exist_ok=True)
         if os.path.isdir(skill_dir):
             target = os.path.join(skill_dir, "agent-reach")
             if _copy_skill_dir(target):
-                platform_name = "Agent" if ".agents" in skill_dir else "OpenClaw" if "openclaw" in skill_dir else "Claude Code"
                 print(f"Skill installed for {platform_name}: {target}")
                 installed = True
 
@@ -438,30 +515,16 @@ def _install_skill():
             print(f"Skill installed: {target}")
         else:
             print("  -- Could not install agent skill (optional)")
-            print("  -- Tip: install OpenClaw, Claude Code, or create ~/.agents/skills/ manually")
+            print("  -- Tip: install Hermes, OpenClaw, Claude Code, or create ~/.agents/skills/ manually")
 
 
 def _uninstall_skill():
     """Remove SKILL.md from all known agent skill directories."""
     import shutil
 
-    skill_dirs = [
-        ("~/.openclaw/skills/agent-reach", "OpenClaw"),
-        ("~/.claude/skills/agent-reach", "Claude Code"),
-        ("~/.agents/skills/agent-reach", "Agent"),
-    ]
-
-    # Also check OPENCLAW_HOME
-    openclaw_home = os.environ.get("OPENCLAW_HOME")
-    if openclaw_home:
-        skill_dirs.insert(
-            0,
-            (os.path.join(openclaw_home, ".openclaw", "skills", "agent-reach"), "OpenClaw"),
-        )
-
     removed = False
-    for skill_path_template, platform_name in skill_dirs:
-        skill_path = os.path.expanduser(skill_path_template)
+    for platform_name, skill_parent, _ in _skill_install_targets():
+        skill_path = os.path.join(skill_parent, "agent-reach")
         if os.path.isdir(skill_path):
             try:
                 if os.path.islink(skill_path):

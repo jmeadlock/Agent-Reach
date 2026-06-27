@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from agent_reach.cli import _install_skill, _uninstall_skill
+from agent_reach.cli import _install_skill, _skill_install_targets, _uninstall_skill
 
 
 class TestSkillCommand(unittest.TestCase):
@@ -105,6 +105,8 @@ class TestSkillCommand(unittest.TestCase):
             ):
                 env = os.environ.copy()
                 env.pop("OPENCLAW_HOME", None)
+                env.pop("HERMES_HOME", None)
+                env.pop("AGENT_REACH_HERMES_PROFILES", None)
                 env["LANG"] = "en_US.UTF-8"
                 with patch.dict(os.environ, env, clear=True):
                     _install_skill()
@@ -114,11 +116,78 @@ class TestSkillCommand(unittest.TestCase):
             with open(target, encoding="utf-8") as f:
                 content = f.read()
             self.assertTrue(content.strip())
-            self.assertIn("Xiaoyuzhou Podcast, LinkedIn", content)
+            self.assertIn("Xiaoyuzhou Podcast", content)
+            self.assertIn("LinkedIn/jobs/recruiting", content)
             self.assertNotIn("搜推特", content)
             self.assertTrue(
                 os.path.exists(os.path.join(skill_parent, "agent-reach", "references"))
             )
+
+    def test_install_skill_supports_hermes_default_and_echo_profile(self):
+        """_install_skill should target Hermes default plus requested Echo profile."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            hermes_home = os.path.join(tmpdir, ".hermes")
+            os.makedirs(hermes_home)
+
+            env = {
+                "HERMES_HOME": hermes_home,
+                "AGENT_REACH_HERMES_PROFILES": "echo",
+                "LANG": "en_US.UTF-8",
+            }
+            with patch.dict(os.environ, env, clear=True):
+                _install_skill()
+
+            default_target = os.path.join(hermes_home, "skills", "agent-reach", "SKILL.md")
+            echo_target = os.path.join(
+                hermes_home, "profiles", "echo", "skills", "agent-reach", "SKILL.md"
+            )
+            self.assertTrue(os.path.exists(default_target))
+            self.assertTrue(os.path.exists(echo_target))
+
+    def test_install_targets_discover_existing_hermes_profiles(self):
+        """Existing Hermes profiles should be included without extra env vars."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            hermes_home = os.path.join(tmpdir, ".hermes")
+            os.makedirs(os.path.join(hermes_home, "profiles", "echo"))
+
+            env = {"HERMES_HOME": hermes_home}
+            with patch.dict(os.environ, env, clear=True):
+                targets = _skill_install_targets()
+
+            target_labels = {label for label, _, _ in targets}
+            self.assertIn("Hermes", target_labels)
+            self.assertIn("Hermes profile echo", target_labels)
+
+    def test_install_targets_filter_to_hermes_only(self):
+        """AGENT_REACH_SKILL_TARGETS=hermes should exclude OpenClaw/Claude/generic dirs."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            hermes_home = os.path.join(tmpdir, ".hermes")
+            os.makedirs(os.path.join(hermes_home, "profiles", "echo"))
+
+            env = {"HERMES_HOME": hermes_home, "AGENT_REACH_SKILL_TARGETS": "hermes"}
+            with patch.dict(os.environ, env, clear=True):
+                targets = _skill_install_targets()
+
+            labels = [label for label, _, _ in targets]
+            self.assertEqual(labels, ["Hermes", "Hermes profile echo"])
+
+    def test_uninstall_skill_removes_hermes_default_and_profile(self):
+        """_uninstall_skill should remove Hermes default/profile skill installs."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            hermes_home = os.path.join(tmpdir, ".hermes")
+            default_path = os.path.join(hermes_home, "skills", "agent-reach")
+            echo_path = os.path.join(hermes_home, "profiles", "echo", "skills", "agent-reach")
+            os.makedirs(default_path)
+            os.makedirs(echo_path)
+            open(os.path.join(default_path, "SKILL.md"), "w", encoding="utf-8").close()
+            open(os.path.join(echo_path, "SKILL.md"), "w", encoding="utf-8").close()
+
+            env = {"HERMES_HOME": hermes_home, "AGENT_REACH_HERMES_PROFILES": "echo"}
+            with patch.dict(os.environ, env, clear=True):
+                _uninstall_skill()
+
+            self.assertFalse(os.path.exists(default_path))
+            self.assertFalse(os.path.exists(echo_path))
 
 
 if __name__ == "__main__":

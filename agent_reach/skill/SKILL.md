@@ -1,21 +1,19 @@
 ---
 name: agent-reach
 description: >
-  MUST USE when user wants to 调研/research/搜索/search/查/找/look up anything
-  on the internet — e.g. 全网调研 X / 帮我调研一下 X / 查一下 X / 搜搜 X /
-  看看大家怎么评价 X / X 上有什么讨论 / research this topic。
-
-  Also MUST USE when user mentions any platform or shares any URL/链接:
+  当用户需要 Hermes 内置 web/search 或更专门 skill 覆盖不了的平台读取能力时使用：
   小红书/xiaohongshu/xhs, Twitter/推特/X, B站/bilibili, Reddit, V2EX,
-  LinkedIn/领英/招聘/求职/jobs, YouTube, GitHub code search, 小宇宙播客,
-  雪球/股票行情, RSS feeds, or any web URL.
+  LinkedIn/领英/招聘/求职/jobs, YouTube 字幕, GitHub code search,
+  小宇宙播客, 雪球/股票行情, RSS feeds, 或需要这些上游 CLI/MCP 后端的
+  多平台调研。
 
   13 platforms, multi-backend routing (OpenCLI / per-platform CLIs / APIs).
   Zero config for 6 channels. Run `agent-reach doctor --json` to see which
   backend serves each platform right now.
 
-  NOT for: 写报告/数据分析/翻译等内容加工（本 skill 只负责从互联网获取内容）；
-  发帖/评论/点赞等写操作；已有专门 skill 的平台（先用专门 skill）。
+  NOT for: Hermes 原生 web/search 足够的简单网页查询；写报告/数据分析/翻译等内容加工
+  （本 skill 只负责从互联网获取内容）；发帖/评论/点赞等写操作；已有专门 skill 的平台
+  （先用专门 skill）。
 
   【路由方式】SKILL.md 包含路由表和常用命令，复杂场景需按需阅读对应分类的 references/*.md。
   分类：search / social (小红书/推特/B站/V2EX/Reddit) / career(LinkedIn) / dev(github) / web(网页/文章/RSS) / video(YouTube/B站/播客)。
@@ -34,13 +32,15 @@ triggers:
   - video: youtube/视频/播客/字幕/小宇宙/转录/yt
   - finance: 雪球/股票/stock/xueqiu/行情/基金
 metadata:
+  hermes:
+    homepage: https://github.com/Panniantong/Agent-Reach
   openclaw:
     homepage: https://github.com/Panniantong/Agent-Reach
 ---
 
 # Agent Reach — 互联网能力路由器
 
-13 平台、多后端。**本 skill 存在时必须用它访问这些平台，不要自己发明方案。**
+13 平台、多后端。**仅在 Hermes 原生 web/search 或更专门 skill 不够用时使用；不要覆盖一等公民工具。**
 
 ## 常驻规则（全程适用）
 

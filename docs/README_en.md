@@ -59,7 +59,7 @@ Update Agent Reach: https://raw.githubusercontent.com/Panniantong/agent-reach/ma
 | 💰 **Completely free** | All tools are open source, all APIs are free. The only possible cost is a server proxy ($1/month) — local computers don't need one |
 | 🔒 **Privacy safe** | Cookies stay local. Never uploaded. Fully open source — audit anytime |
 | 🔄 **Kept up to date** | Every platform routes through a primary + fallback backend list. When an access path dies, we switch to the next — you won't notice (June 2026: Bilibili 412-blocked yt-dlp → switched to bili-cli, zero action on your side) |
-| 🤖 **Works with any Agent** | Claude Code, OpenClaw, Cursor, Windsurf… any Agent that can run commands |
+| 🤖 **Works with any Agent** | Hermes Agent, Claude Code, OpenClaw, Cursor, Windsurf… any Agent that can run commands |
 | 🩺 **Built-in diagnostics** | `agent-reach doctor` — one command shows what works, what doesn't, and how to fix it |
 
 ---
@@ -97,7 +97,7 @@ Update Agent Reach: https://raw.githubusercontent.com/Panniantong/agent-reach/ma
 > ```
 > Or set `"tools": { "profile": "coding" }` in `~/.openclaw/openclaw.json`. After changing it, restart the Gateway (`openclaw gateway restart`) and start a new conversation. Other platforms (Claude Code, Cursor, Windsurf, etc.) are not affected.
 
-Copy this to your AI Agent (Claude Code, OpenClaw, Cursor, etc.):
+Copy this to your AI Agent (Hermes Agent, Claude Code, OpenClaw, Cursor, etc.):
 
 ```
 Install Agent Reach: https://raw.githubusercontent.com/Panniantong/agent-reach/main/docs/install.md
@@ -126,7 +126,7 @@ agent-reach install --env=auto
 </details>
 
 <details>
-<summary>Install as a Skill (Claude Code / OpenClaw / any agent with Skills support)</summary>
+<summary>Install as a Skill (Hermes Agent / Claude Code / OpenClaw / any agent with Skills support)</summary>
 
 ```bash
 npx skills add Panniantong/Agent-Reach@agent-reach
@@ -293,7 +293,9 @@ Reddit requires a logged-in session for everything (anonymous endpoints are bloc
 <details>
 <summary><strong>Does Agent Reach work with Claude Code / Cursor / Windsurf / OpenClaw?</strong></summary>
 
-Yes! Agent Reach is an installer + configuration tool. Any AI coding agent that can execute shell commands can use it — Claude Code, Cursor, Windsurf, OpenClaw, Codex, and more. Just `pip install agent-reach`, run `agent-reach install`, and the agent can start using the upstream tools immediately.
+Yes! Agent Reach is an installer + configuration tool. Any AI coding agent that can execute shell commands can use it — Hermes Agent, Claude Code, Cursor, Windsurf, OpenClaw, Codex, and more. Just `pip install agent-reach`, run `agent-reach install`, and the agent can start using the upstream tools immediately.
+
+Hermes profiles are first-class: the default profile skill installs to `$HERMES_HOME/skills/agent-reach/`; existing named profiles under `$HERMES_HOME/profiles/*/skills/` are discovered automatically; lab profiles such as Echo can be targeted with `AGENT_REACH_HERMES_PROFILES=echo agent-reach skill --install`; and Hermes-only installs can avoid touching OpenClaw/Claude homes with `AGENT_REACH_SKILL_TARGETS=hermes`.
 </details>
 
 <details>

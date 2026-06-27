@@ -62,7 +62,7 @@ AI Agent 已经能帮你写代码、改文档、管项目——但你让它去�
 | 💰 **完全免费** | 所有工具开源、所有 API 免费。唯一可能花钱的是服务器代理（$1/月），本地电脑不需要 |
 | 🔒 **隐私安全** | Cookie 只存在你本地，不上传不外传。代码完全开源，随时可审查 |
 | 🔄 **持续换代** | 每个平台都是「首选 + 备选」多后端路由。某个接入方式失效了，我们换下一个，你无感（2026-06 实例：yt-dlp 被 B站风控封死 → 已切换 bili-cli，用户零操作） |
-| 🤖 **兼容所有 Agent** | Claude Code、OpenClaw、Cursor、Windsurf……任何能跑命令行的 Agent 都能用 |
+| 🤖 **兼容所有 Agent** | Hermes Agent、Claude Code、OpenClaw、Cursor、Windsurf……任何能跑命令行的 Agent 都能用 |
 | 🩺 **自带诊断** | `agent-reach doctor` 一条命令告诉你哪个通、哪个不通、怎么修 |
 
 ---
@@ -106,7 +106,7 @@ AI Agent 已经能帮你写代码、改文档、管项目——但你让它去�
 > 或在 `~/.openclaw/openclaw.json` 中设置 `"tools": { "profile": "coding" }`。
 > 设置后重启 Gateway（`openclaw gateway restart`）并开启新对话即可。其他平台（Claude Code、Cursor、Windsurf 等）不受此限制。
 
-复制这句话给你的 AI Agent（Claude Code、OpenClaw、Cursor 等）：
+复制这句话给你的 AI Agent（Hermes Agent、Claude Code、OpenClaw、Cursor 等）：
 
 ```
 帮我安装 Agent Reach：https://raw.githubusercontent.com/Panniantong/agent-reach/main/docs/install.md
@@ -132,7 +132,7 @@ AI Agent 已经能帮你写代码、改文档、管项目——但你让它去�
 2. **安装系统基建** — 自动检测并安装 Node.js、gh CLI、mcporter
 3. **配置搜索引擎** — 通过 MCP 接入 Exa（免费，无需 API Key）
 4. **检测环境** — 判断是本地电脑还是服务器，给出对应的配置建议
-5. **注册 SKILL.md** — 在 Agent 的 skills 目录安装使用指南，以后 Agent 遇到"全网调研"、"搜推特"、"看视频"这类需求，会自动知道该调哪个上游工具
+5. **注册 SKILL.md** — 在 Agent 的 skills 目录安装使用指南（Hermes 默认写入 `$HERMES_HOME/skills`，并会发现 `$HERMES_HOME/profiles/*/skills`；可用 `AGENT_REACH_HERMES_PROFILES=echo` 同步到 Echo 等命名 profile），以后 Agent 遇到"全网调研"、"搜推特"、"看视频"这类需求，会自动知道该调哪个上游工具
 6. **问你要不要更多** — 默认只激活 6 个零配置渠道；小红书、Twitter、Reddit 这些需要登录的，Agent 会列菜单问你要哪些，点名才装
 
 安装完之后，`agent-reach doctor` 一条命令告诉你每个渠道的状态、当前走哪条路。

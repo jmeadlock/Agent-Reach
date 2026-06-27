@@ -42,9 +42,21 @@ All Agent Reach files go in dedicated directories — **never in the agent works
 | Config & tokens | `~/.agent-reach/` | `~/.agent-reach/config.json` |
 | Upstream tool repos | `~/.agent-reach/tools/` | `~/.agent-reach/tools/xiaoyuzhou/` |
 | Temporary files | `/tmp/` | `/tmp/yt-dlp-output/` |
-| Skills | `~/.openclaw/skills/agent-reach/` | SKILL.md |
+| Skills | `$HERMES_HOME/skills/agent-reach/` or `~/.openclaw/skills/agent-reach/` | SKILL.md |
 
 **Why?** If you clone repos or create files in the workspace, it pollutes the user's project directory and can break their agent over time. Keep the workspace clean.
+
+### Hermes / Echo skill targets
+
+`agent-reach skill --install` and `agent-reach install` now understand Hermes profiles:
+
+- Default Hermes profile: `$HERMES_HOME/skills/agent-reach/` (`~/.hermes/skills/agent-reach/` if `HERMES_HOME` is unset)
+- Existing named profiles: `$HERMES_HOME/profiles/<profile>/skills/agent-reach/`
+- Explicit named profiles, e.g. Echo: `AGENT_REACH_HERMES_PROFILES=echo agent-reach skill --install`
+- Hermes-only install when other agent homes also exist: `AGENT_REACH_SKILL_TARGETS=hermes AGENT_REACH_HERMES_PROFILES=echo agent-reach skill --install`
+- Non-standard homes: `AGENT_REACH_EXTRA_SKILL_DIRS=/path/to/skills agent-reach skill --install`
+
+Restart Hermes or start a fresh session after installing a skill so the loader sees it.
 
 ### Step 1: Install the basics
 

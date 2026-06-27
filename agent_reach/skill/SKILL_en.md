@@ -1,30 +1,32 @@
 ---
 name: agent-reach
 description: >
-  MUST USE when user wants to research/search/look up/find anything on the
-  internet — e.g. "research this topic", "do a deep dive on X", "search the
-  web for X", "see what people say about X", "look this up".
-
-  Also MUST USE when user mentions any platform or shares any URL/link:
-  Twitter/X, Reddit, YouTube, GitHub, Bilibili, XiaoHongShu,
-  Xiaoyuzhou Podcast, LinkedIn/jobs/recruiting, V2EX, Xueqiu (stocks), RSS.
+  Use when user wants platform-specific internet reach that Hermes' built-in
+  web/search tools or a more specific installed skill cannot cover — e.g. X/Twitter,
+  Reddit, YouTube transcripts, GitHub, Bilibili, XiaoHongShu, Xiaoyuzhou Podcast,
+  LinkedIn/jobs/recruiting, V2EX, Xueqiu (stocks), RSS, or broad multi-platform
+  research that needs these upstream CLIs/MCP backends.
 
   13 platforms, multi-backend routing (OpenCLI / per-platform CLIs / APIs).
   Zero config for 6 channels. Run `agent-reach doctor --json` to see which
   backend serves each platform right now.
 
-  NOT for: writing reports/analysis/translation (this skill only FETCHES
-  internet content); posting/commenting/liking (write operations); platforms
-  that already have a dedicated skill installed (prefer that skill).
+  NOT for: simple web search where native Hermes web tools are enough;
+  writing reports/analysis/translation (this skill only FETCHES internet
+  content); posting/commenting/liking (write operations); platforms that
+  already have a dedicated skill installed (prefer that skill).
 metadata:
+  hermes:
+    homepage: https://github.com/Panniantong/Agent-Reach
   openclaw:
     homepage: https://github.com/Panniantong/Agent-Reach
 ---
 
 # Agent Reach — internet capability router
 
-13 platforms, multiple backends each. **When this skill exists, use it for
-these platforms — do not invent your own approach.**
+13 platforms, multiple backends each. **Use this skill when native Hermes
+web/search tools or a more specific installed skill are not enough; do not let
+it override dedicated first-party tools.**
 
 ## Standing rules (apply for the whole session)
 
