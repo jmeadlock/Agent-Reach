@@ -142,6 +142,21 @@ After the Skill is installed, the Agent will auto-detect whether `agent-reach` C
 > the install command with the new locale and replacing the previously installed skill file.
 </details>
 
+### Hermes / Skill target routing
+
+Agent Reach installs its skill into discovered agent skill directories. Hermes targets are first-class: the default profile installs to `$HERMES_HOME/skills/agent-reach/` (`~/.hermes/skills/agent-reach/` when `HERMES_HOME` is unset), and named profiles install to `$HERMES_HOME/profiles/<profile>/skills/agent-reach/`. Existing profiles are discovered automatically; you can also seed one explicitly:
+
+```bash
+AGENT_REACH_HERMES_PROFILES=echo agent-reach skill --install
+AGENT_REACH_SKILL_TARGETS=hermes AGENT_REACH_HERMES_PROFILES=echo agent-reach skill --install
+```
+
+`AGENT_REACH_SKILL_TARGETS` is an **exclusive target-family filter** over canonical kinds, matched case-insensitively: `hermes`, `openclaw`, `claude`, `generic`, `custom`. For example, `AGENT_REACH_SKILL_TARGETS=Hermes,CUSTOM` installs only Hermes targets plus directories named by `AGENT_REACH_EXTRA_SKILL_DIRS`; it does not also write OpenClaw, Claude Code, or `~/.agents`.
+
+Explicit intent means setting any of `HERMES_HOME`, `AGENT_REACH_HERMES_PROFILES`, `AGENT_REACH_EXTRA_SKILL_DIRS`, or `AGENT_REACH_SKILL_TARGETS`. When explicit intent is present, Agent Reach does **not** create the legacy `~/.agents/skills/agent-reach/` fallback unless you explicitly ask for `AGENT_REACH_SKILL_TARGETS=generic`. With no explicit intent and no known skill directories, the legacy `~/.agents` fallback is still created for compatibility.
+
+Uninstall uses the same rediscovery rules. Custom extra skill directories are removed only when the same `AGENT_REACH_EXTRA_SKILL_DIRS` value is supplied to `agent-reach skill --uninstall` or `agent-reach uninstall`; Agent Reach will not guess arbitrary custom paths.
+
 ---
 
 ## Works Out of the Box
@@ -295,7 +310,7 @@ Reddit requires a logged-in session for everything (anonymous endpoints are bloc
 
 Yes! Agent Reach is an installer + configuration tool. Any AI coding agent that can execute shell commands can use it — Hermes Agent, Claude Code, Cursor, Windsurf, OpenClaw, Codex, and more. Just `pip install agent-reach`, run `agent-reach install`, and the agent can start using the upstream tools immediately.
 
-Hermes profiles are first-class: the default profile skill installs to `$HERMES_HOME/skills/agent-reach/`; existing named profiles under `$HERMES_HOME/profiles/*/skills/` are discovered automatically; lab profiles such as Echo can be targeted with `AGENT_REACH_HERMES_PROFILES=echo agent-reach skill --install`; and Hermes-only installs can avoid touching OpenClaw/Claude homes with `AGENT_REACH_SKILL_TARGETS=hermes`.
+Hermes profiles are first-class: the default profile skill installs to `$HERMES_HOME/skills/agent-reach/`; existing named profiles under `$HERMES_HOME/profiles/<profile>/skills/agent-reach/` are discovered automatically; lab profiles such as Echo can be targeted with `AGENT_REACH_HERMES_PROFILES=echo agent-reach skill --install`; and Hermes-only installs can avoid touching OpenClaw/Claude/generic homes with the exclusive `AGENT_REACH_SKILL_TARGETS=hermes` family filter.
 </details>
 
 <details>

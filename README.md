@@ -138,6 +138,21 @@ AI Agent 已经能帮你写代码、改文档、管项目——但你让它去�
 安装完之后，`agent-reach doctor` 一条命令告诉你每个渠道的状态、当前走哪条路。
 </details>
 
+### Hermes / Skill 安装目标
+
+Agent Reach 会把 skill 安装到已发现的 Agent skills 目录。Hermes 目标是 first-class：默认 profile 写入 `$HERMES_HOME/skills/agent-reach/`（未设置 `HERMES_HOME` 时是 `~/.hermes/skills/agent-reach/`），命名 profile 写入 `$HERMES_HOME/profiles/<profile>/skills/agent-reach/`。已有 profiles 会自动发现；也可以显式指定：
+
+```bash
+AGENT_REACH_HERMES_PROFILES=echo agent-reach skill --install
+AGENT_REACH_SKILL_TARGETS=hermes AGENT_REACH_HERMES_PROFILES=echo agent-reach skill --install
+```
+
+`AGENT_REACH_SKILL_TARGETS` 是**排他的目标族过滤器**，按 canonical kind 匹配（大小写不敏感）：`hermes`, `openclaw`, `claude`, `generic`, `custom`。例如 `AGENT_REACH_SKILL_TARGETS=Hermes,CUSTOM` 只会安装 Hermes 目标和 `AGENT_REACH_EXTRA_SKILL_DIRS` 指定的自定义 skills 目录，不会顺手写 OpenClaw、Claude Code 或 `~/.agents`。
+
+显式意图包括设置任意一个：`HERMES_HOME`, `AGENT_REACH_HERMES_PROFILES`, `AGENT_REACH_EXTRA_SKILL_DIRS`, `AGENT_REACH_SKILL_TARGETS`。有显式意图时，不会创建 legacy `~/.agents/skills/agent-reach/` fallback（除非显式 `AGENT_REACH_SKILL_TARGETS=generic`）。完全没有显式意图且没有发现任何已知 skills 目录时，才会保留 legacy `~/.agents` fallback 以兼容旧 Agent。
+
+卸载使用同一套 rediscovery 规则。自定义目录只有在卸载时再次提供 `AGENT_REACH_EXTRA_SKILL_DIRS` 才会被移除；Agent Reach 不会猜测任意 custom 路径。
+
 ---
 
 ## 装好就能用
@@ -243,7 +258,7 @@ Agent Reach 在设计上重视安全：
 agent-reach uninstall
 ```
 
-会清除：`~/.agent-reach/`（含所有 token/cookie）、各 Agent 的 skill 文件、mcporter 中的 MCP 配置。
+会清除：`~/.agent-reach/`（含所有 token/cookie）、重新发现到的各 Agent skill 文件、mcporter 中的 MCP 配置。Hermes 默认路径、`$HERMES_HOME/profiles/<profile>/skills/agent-reach/` 命名 profile 路径、OpenClaw/Claude/generic 路径都会按当前环境检查；custom 路径需要卸载时再次提供 `AGENT_REACH_EXTRA_SKILL_DIRS`。
 
 ```bash
 # 只预览，不实际删除

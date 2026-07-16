@@ -14,6 +14,7 @@ import argparse
 import json
 import os
 import time
+from dataclasses import dataclass
 
 from agent_reach import __version__
 
@@ -376,8 +377,32 @@ def _hermes_home() -> str:
     return os.path.expanduser(os.environ.get("HERMES_HOME", "~/.hermes"))
 
 
-def _skill_install_targets() -> list[tuple[str, str, bool]]:
-    """Return (platform_name, skills_parent_dir, create_parent) install targets.
+@dataclass(frozen=True)
+class SkillTarget:
+    """An immutable agent skill install target."""
+
+    kind: str
+    label: str
+    skills_dir: str
+    create_parent: bool = False
+
+
+_SKILL_TARGET_KINDS = {"hermes", "openclaw", "claude", "generic", "custom"}
+_EXPLICIT_SKILL_TARGET_ENVS = (
+    "HERMES_HOME",
+    "AGENT_REACH_HERMES_PROFILES",
+    "AGENT_REACH_EXTRA_SKILL_DIRS",
+    "AGENT_REACH_SKILL_TARGETS",
+)
+
+
+def _has_explicit_skill_intent() -> bool:
+    """True when the user explicitly requested non-legacy skill routing."""
+    return any(os.environ.get(name) for name in _EXPLICIT_SKILL_TARGET_ENVS)
+
+
+def _skill_install_targets(apply_filter: bool = True) -> list[SkillTarget]:
+    """Return immutable install targets.
 
     Hermes support is intentionally profile-aware: default Hermes uses
     `$HERMES_HOME/skills`, while named Hermes profiles live under
@@ -386,16 +411,25 @@ def _skill_install_targets() -> list[tuple[str, str, bool]]:
     set `AGENT_REACH_HERMES_PROFILES=echo`; this creates only that profile's
     `skills/` directory, not a full Hermes profile config.
     """
-    targets: list[tuple[str, str, bool]] = []
+    targets: list[SkillTarget] = []
 
-    def add(label: str, skill_parent: str, create_parent: bool = False):
+    def add(kind: str, label: str, skill_parent: str, create_parent: bool = False):
         expanded = os.path.expanduser(skill_parent)
-        if not any(existing == expanded for _, existing, _ in targets):
-            targets.append((label, expanded, create_parent))
+        targets.append(SkillTarget(kind, label, expanded, create_parent))
+
+    target_filters = {item.lower() for item in _comma_list_env("AGENT_REACH_SKILL_TARGETS")}
+    unknown_filters = sorted(target_filters - _SKILL_TARGET_KINDS)
+    for item in unknown_filters:
+        print(f"  Warning: Unknown skill target filter: {item}")
 
     hermes_home = _hermes_home()
-    if os.environ.get("HERMES_HOME") or os.path.isdir(hermes_home):
-        add("Hermes", os.path.join(hermes_home, "skills"), create_parent=True)
+    hermes_requested = bool(
+        os.environ.get("HERMES_HOME")
+        or os.environ.get("AGENT_REACH_HERMES_PROFILES")
+        or "hermes" in target_filters
+    )
+    if hermes_requested or os.path.isdir(hermes_home):
+        add("hermes", "Hermes", os.path.join(hermes_home, "skills"), create_parent=True)
 
         profiles_root = os.path.join(hermes_home, "profiles")
         if os.path.isdir(profiles_root):
@@ -403,6 +437,7 @@ def _skill_install_targets() -> list[tuple[str, str, bool]]:
                 profile_root = os.path.join(profiles_root, profile)
                 if os.path.isdir(profile_root):
                     add(
+                        "hermes",
                         f"Hermes profile {profile}",
                         os.path.join(profile_root, "skills"),
                         create_parent=True,
@@ -410,9 +445,10 @@ def _skill_install_targets() -> list[tuple[str, str, bool]]:
 
         for profile in _comma_list_env("AGENT_REACH_HERMES_PROFILES"):
             if profile in {"default", "."}:
-                add("Hermes", os.path.join(hermes_home, "skills"), create_parent=True)
+                add("hermes", "Hermes", os.path.join(hermes_home, "skills"), create_parent=True)
             else:
                 add(
+                    "hermes",
                     f"Hermes profile {profile}",
                     os.path.join(hermes_home, "profiles", profile, "skills"),
                     create_parent=True,
@@ -420,34 +456,24 @@ def _skill_install_targets() -> list[tuple[str, str, bool]]:
 
     # Explicit escape hatch for lab setups (e.g. Echo on a non-standard home).
     for extra_dir in _comma_list_env("AGENT_REACH_EXTRA_SKILL_DIRS"):
-        add("custom agent", extra_dir, create_parent=True)
+        add("custom", "custom agent", extra_dir, create_parent=True)
 
     openclaw_home = os.environ.get("OPENCLAW_HOME")
     if openclaw_home:
-        add("OpenClaw", os.path.join(openclaw_home, ".openclaw", "skills"))
+        add("openclaw", "OpenClaw", os.path.join(openclaw_home, ".openclaw", "skills"))
 
-    add("Generic agent", "~/.agents/skills")
-    add("OpenClaw", "~/.openclaw/skills")
-    add("Claude Code", "~/.claude/skills")
+    add("generic", "Generic agent", "~/.agents/skills", create_parent="generic" in target_filters)
+    add("openclaw", "OpenClaw", "~/.openclaw/skills")
+    add("claude", "Claude Code", "~/.claude/skills")
 
-    target_filters = {item.lower() for item in _comma_list_env("AGENT_REACH_SKILL_TARGETS")}
-    if target_filters:
-        def wanted(label: str) -> bool:
-            normalized = label.lower()
-            if "hermes" in target_filters and normalized.startswith("hermes"):
-                return True
-            if "openclaw" in target_filters and normalized == "openclaw":
-                return True
-            if "claude" in target_filters and normalized == "claude code":
-                return True
-            if "generic" in target_filters and normalized == "generic agent":
-                return True
-            if "custom" in target_filters and normalized == "custom agent":
-                return True
-            return normalized in target_filters
+    if apply_filter and target_filters:
+        targets = [target for target in targets if target.kind in target_filters]
 
-        targets = [target for target in targets if wanted(target[0])]
-    return targets
+    deduplicated: list[SkillTarget] = []
+    for target in targets:
+        if not any(existing.skills_dir == target.skills_dir for existing in deduplicated):
+            deduplicated.append(target)
+    return deduplicated
 
 
 def _copy_skill_dir(target: str) -> bool:
@@ -498,16 +524,19 @@ def _copy_skill_dir(target: str) -> bool:
 def _install_skill():
     """Install Agent Reach as an agent skill (Hermes / OpenClaw / Claude Code / .agents)."""
     installed = False
-    for platform_name, skill_dir, create_parent in _skill_install_targets():
-        if create_parent:
-            os.makedirs(skill_dir, exist_ok=True)
-        if os.path.isdir(skill_dir):
-            target = os.path.join(skill_dir, "agent-reach")
+    for target_info in _skill_install_targets():
+        if target_info.create_parent:
+            os.makedirs(target_info.skills_dir, exist_ok=True)
+        if os.path.isdir(target_info.skills_dir):
+            target = os.path.join(target_info.skills_dir, "agent-reach")
             if _copy_skill_dir(target):
-                print(f"Skill installed for {platform_name}: {target}")
+                print(f"Skill installed for {target_info.label}: {target}")
                 installed = True
 
     if not installed:
+        if _has_explicit_skill_intent():
+            print("  -- No matching skill target found (explicit skill target env set); no legacy fallback created")
+            return
         # No known skill directory found — create for .agents by default
         target = os.path.expanduser("~/.agents/skills/agent-reach")
         os.makedirs(os.path.dirname(target), exist_ok=True)
@@ -518,26 +547,38 @@ def _install_skill():
             print("  -- Tip: install Hermes, OpenClaw, Claude Code, or create ~/.agents/skills/ manually")
 
 
-def _uninstall_skill():
-    """Remove SKILL.md from all known agent skill directories."""
+def _remove_skill_installations(dry_run: bool = False, apply_filter: bool = True) -> bool:
+    """Remove Agent Reach skill installs from all currently discoverable targets."""
     import shutil
 
     removed = False
-    for platform_name, skill_parent, _ in _skill_install_targets():
-        skill_path = os.path.join(skill_parent, "agent-reach")
-        if os.path.isdir(skill_path):
+    for target_info in _skill_install_targets(apply_filter=apply_filter):
+        skill_path = os.path.join(target_info.skills_dir, "agent-reach")
+        if os.path.lexists(skill_path):
+            if dry_run:
+                print(f"[dry-run] Would remove {target_info.label} skill: {skill_path}")
+                removed = True
+                continue
             try:
                 if os.path.islink(skill_path):
                     os.unlink(skill_path)
-                else:
+                elif os.path.isdir(skill_path):
                     shutil.rmtree(skill_path)
-                print(f"  Removed {platform_name} skill: {skill_path}")
+                else:
+                    os.unlink(skill_path)
+                print(f"  Removed {target_info.label} skill: {skill_path}")
                 removed = True
             except Exception as e:
                 print(f"  Could not remove {skill_path}: {e}")
 
     if not removed:
         print("  No skill installations found.")
+    return removed
+
+
+def _uninstall_skill():
+    """Remove SKILL.md from all known agent skill directories."""
+    _remove_skill_installations(dry_run=False)
 
 
 def _cmd_skill(args):
@@ -1444,27 +1485,9 @@ def _cmd_uninstall(args):
         print(f"  Skipping config directory (--keep-config): {config_dir}")
 
     # ── 2. Skill files ──
-    skill_dirs = [
-        ("~/.openclaw/skills/agent-reach", "OpenClaw"),
-        ("~/.claude/skills/agent-reach", "Claude Code"),
-        ("~/.agents/skills/agent-reach", "Agent"),
-    ]
-
-    for skill_path_template, platform_name in skill_dirs:
-        skill_path = os.path.expanduser(skill_path_template)
-        if os.path.isdir(skill_path):
-            if dry_run:
-                print(f"[dry-run] Would remove {platform_name} skill: {skill_path}")
-            else:
-                try:
-                    if os.path.islink(skill_path):
-                        os.unlink(skill_path)
-                    else:
-                        shutil.rmtree(skill_path)
-                    print(f"  Removed {platform_name} skill: {skill_path}")
-                    removed_any = True
-                except Exception as e:
-                    print(f"  Could not remove {skill_path}: {e}")
+    # Full uninstall removes every currently discoverable family. The target
+    # filter is useful for `skill --uninstall`, but must not make full uninstall partial.
+    removed_any = _remove_skill_installations(dry_run=dry_run, apply_filter=False) or removed_any
 
     # ── 3. mcporter MCP entries ──
     if shutil.which("mcporter"):

@@ -48,13 +48,20 @@ All Agent Reach files go in dedicated directories — **never in the agent works
 
 ### Hermes / Echo skill targets
 
-`agent-reach skill --install` and `agent-reach install` now understand Hermes profiles:
+`agent-reach skill --install` and `agent-reach install` understand Hermes profiles and explicit target intent:
 
 - Default Hermes profile: `$HERMES_HOME/skills/agent-reach/` (`~/.hermes/skills/agent-reach/` if `HERMES_HOME` is unset)
 - Existing named profiles: `$HERMES_HOME/profiles/<profile>/skills/agent-reach/`
-- Explicit named profiles, e.g. Echo: `AGENT_REACH_HERMES_PROFILES=echo agent-reach skill --install`
+- Explicit named profiles, e.g. Echo: `AGENT_REACH_HERMES_PROFILES=echo agent-reach skill --install` (creates `$HERMES_HOME/profiles/echo/skills/agent-reach/` if needed)
 - Hermes-only install when other agent homes also exist: `AGENT_REACH_SKILL_TARGETS=hermes AGENT_REACH_HERMES_PROFILES=echo agent-reach skill --install`
-- Non-standard homes: `AGENT_REACH_EXTRA_SKILL_DIRS=/path/to/skills agent-reach skill --install`
+- Non-standard Hermes homes: `HERMES_HOME=/path/to/hermes agent-reach skill --install`
+- Arbitrary skill directories: `AGENT_REACH_EXTRA_SKILL_DIRS=/path/to/skills agent-reach skill --install`
+
+Target filters are **exclusive family filters** over canonical kinds: `hermes`, `openclaw`, `claude`, `generic`, `custom`. Matching is case-insensitive. For example, `AGENT_REACH_SKILL_TARGETS=Hermes,CUSTOM` installs only Hermes targets plus `AGENT_REACH_EXTRA_SKILL_DIRS`; it does not also touch OpenClaw, Claude Code, or `~/.agents`.
+
+Explicit intent means any of these env vars is set: `HERMES_HOME`, `AGENT_REACH_HERMES_PROFILES`, `AGENT_REACH_EXTRA_SKILL_DIRS`, `AGENT_REACH_SKILL_TARGETS`. With explicit intent, Agent Reach **does not** create the legacy `~/.agents/skills/agent-reach/` fallback unless `AGENT_REACH_SKILL_TARGETS=generic` explicitly asks for it. With no explicit intent and no known skill directories, the legacy fallback is still created for broad compatibility.
+
+Uninstall uses the same rediscovery rules. Custom extra skill directories are only removed when the same `AGENT_REACH_EXTRA_SKILL_DIRS` env var is supplied to `agent-reach skill --uninstall` or `agent-reach uninstall`; Agent Reach will not guess arbitrary custom paths.
 
 Restart Hermes or start a fresh session after installing a skill so the loader sees it.
 
